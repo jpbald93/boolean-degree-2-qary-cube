@@ -21,4 +21,5 @@ on. On another machine, replace the `[[require]]` block with the git pin:
 `lake-manifest.json` records the full dependency set that produced the job count above.
 
 File hashes: the receipt `REPORT_COMPLETION.md` lists the SHA-256 of every module at the moment the
-axiom print was taken, and `git ls-files -s` at tag `v1.0.0` pins the same bytes in git.
+axiom print was taken, and `git ls-files -s` at tag `v1.0.1` pins the same bytes in git (the Lean tree
+is unchanged from `v1.0.0`).

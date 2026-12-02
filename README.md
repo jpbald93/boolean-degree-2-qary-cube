@@ -2,6 +2,9 @@
 
 Lean 4 / Mathlib formalisation accompanying the paper `paper.pdf` (LaTeX source `paper.tex`).
 
+Release `v1.0.1` (2 December 2026) refreshes the paper after the layer 13--15 audit: the Lean tree and
+`code/` are unchanged from `v1.0.0`.
+
 The theorem is `R2Q.main_bound`: a Boolean function of degree at most 2 on `Z_q^n` has at most
 `max (q + 1) 4` relevant variables, so `R_{2,q} = q + 1` for `q ≥ 3`. It is proved in full and depends
 only on the three standard axioms `[propext, Classical.choice, Quot.sound]`; there is no `sorry`,
@@ -22,6 +25,7 @@ line-family count — and the paper claims no priority for the result.
 | `code/` | the `q = 3` enumeration of the paper: two independent counting methods and a CP-SAT check, `python3 check_all.py` |
 | `PIN.md` | toolchain, Mathlib revision, job count, axiom line |
 | `REPORT_COMPLETION.md` | completion receipt with the SHA-256 of every module |
+| `reports/` | the layer 13--15 audit reports: blind re-statement and comparison, restatement audit, literature claims, reconciliation |
 | `paper.pdf`, `paper.tex` | the paper |
 
 ## Build and check
@@ -39,5 +43,6 @@ axiom line and refuses anything that is not `[propext, Classical.choice, Quot.so
 
 ## What is not here
 
-No tamper or mutation battery and no independent re-statement of the proof have been run on this tree;
-the paper's §4.1 records that as not run. The `q = 3` enumeration is Python, not Lean.
+No tamper or mutation battery has been run on this tree. The post-release audits --- a blind
+re-statement with its bidirectional comparison, an independent restatement audit of the 41 declarations
+the proof depends on, and the claim-by-claim literature comparison --- are in `reports/`. The `q = 3` enumeration is Python, not Lean.
