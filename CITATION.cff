@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+title: "Boolean degree-2 functions on the q-ary cube depend on at most q+1 variables for q >= 3, formalised in Lean 4"
+message: "If you use this work, please cite it as below."
+type: software
+authors:
+  - family-names: Bald
+    given-names: Josh
+    email: jpbald93@gmail.com
+    affiliation: "Independent researcher, Ontario, Canada"
+repository-code: "https://github.com/jpbald93/boolean-degree-2-qary-cube"
+license: null
+date-released: "2026-12-02"

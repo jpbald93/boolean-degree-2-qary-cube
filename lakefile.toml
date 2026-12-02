@@ -1,0 +1,13 @@
+name = "R2Q"
+version = "0.1.0"
+defaultTargets = ["R2Q"]
+
+[leanOptions]
+relaxedAutoImplicit = false
+
+[[require]]
+name = "mathlib"
+path = "/home/jackagent/paperN/.lake/packages/mathlib"
+
+[[lean_lib]]
+name = "R2Q"

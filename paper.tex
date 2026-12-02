@@ -1,0 +1,825 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{newunicodechar}
+\newunicodechar{≤}{\ensuremath{\leq}}
+\newunicodechar{→}{\ensuremath{\rightarrow}}
+\newunicodechar{ℂ}{\ensuremath{\mathbb{C}}}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{proposition}[theorem]{Proposition}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\supp}{\operatorname{supp}}
+\newcommand{\Act}{\mathrm{Act}}
+\newcommand{\degf}{\operatorname{deg}}
+\DeclareMathOperator*{\Sum}{\sum}
+
+\title{Boolean degree-2 functions on the $q$-ary cube depend on at most $q+1$ variables for
+$q\ge 3$, formalised in Lean~4}
+\author{Josh Bald\\ \small Independent researcher, Ontario, Canada\\ \small\texttt{jpbald93@gmail.com}}
+\date{1 December 2026}
+
+\emergencystretch=3em
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Let $R_{d,q}$ be the largest number of relevant variables of a Boolean function of degree $d$ on the
+$q$-ary cube $\Z_q^n$, over all $n$. We prove that every Boolean function of degree at most $2$ on
+$\Z_q^n$ has at most $\max(q+1,4)$ relevant variables, so $R_{2,q}=q+1$ for every $q\ge 3$, while
+$R_{2,2}=4$. The bound is attained by the selector function, which is the degree-two case of the
+decision-tree lower bound. The proof studies the interaction graph of the degree-two part of the
+function: the graph has maximum degree at most $q$, it has no induced path on four vertices, and two
+non-adjacent vertices have at most two common neighbours. A connected graph with no induced path on
+four vertices has a disconnected complement, and counting the components then gives
+$n\le\max(q+1,4)$. For $q=3$ we also confirm the bound by complete enumeration of all Boolean
+functions of degree at most $2$ on $\Z_3^n$ for $n\le 6$, by two independent methods up to $n=5$ and
+a solver check at $n=6$. The proof of the bound is formalised in Lean~4 on top of Mathlib:
+\texttt{main\_bound} is proved with no \texttt{sorry} and depends only on the three standard axioms,
+while the $q=3$ enumeration is Python and is not part of the formal development. The theorem is
+Yuran Xiu's (2026), proved there together with a stronger
+structure theorem; this paper gives an independent proof by a graph-theoretic route, and we claim no
+priority for the result.
+\end{abstract}
+
+\section{Introduction}
+
+\subsection{The theorem}\label{sec:theorem}
+
+A function $f\colon\Z_q^n\to\{0,1\}$ is Boolean. A variable $x_i$ is \emph{relevant} if $f$ depends
+on $x_i$. For $u\in\Z_q^n$ let $\chi_u(x)=\omega^{u\cdot x}$ with $\omega=e^{2\pi i/q}$ and let $|u|$
+be the Hamming weight of $u$. The degree of $f$ is the largest $|u|$ with $\hat f(u)\ne 0$, that is,
+the largest support of a character that occurs in the Fourier expansion of $f$. Two readings of
+``degree'' agree here, and the proof uses both: $\degf f\le d$ holds exactly when $f$ is a finite
+sum of real-valued functions each of which depends on at most $d$ coordinates, because the characters
+of support at most $d$ span exactly the functions of at most $d$ coordinates. The second reading
+needs no algebraic structure on the alphabet, which is why it is the one the prior-art bounds are
+stated for.
+
+Let $R_{d,q}$ be the maximum of the number of relevant variables over all Boolean functions of degree
+$d$ on $\Z_q^n$ and all $n$, and let $C_{d,q}=R_{d,q}q^{-d}$.
+
+\begin{theorem}\label{thm:main}
+Let $q\ge 2$. Every Boolean function of degree at most $2$ on $\Z_q^n$ has at most $\max(q+1,4)$
+relevant variables. Consequently $R_{2,q}=q+1$ for every $q\ge 3$.
+\end{theorem}
+
+The lower bound is the selector function,
+\[
+ f(x_0,x_1,\dots,x_q)=\sum_{a\in\Z_q}[x_0=a]\cdot[x_{a+1}=0],
+\]
+indexing $\Z_q=\{0,\dots,q-1\}$. Each summand depends on two coordinates, so $\degf f\le 2$. The
+variable $x_0$ is relevant: with $x_1=0$ and $x_2=1$ (legal since $q\ge 3$; for $q=2$ see the remark
+in Section~\ref{sec:remarks}), the value of $f$ is $1$ at $x_0=0$ and $0$ at $x_0=1$. And $x_{a+1}$
+is relevant for each $a$, because setting $x_0=a$ makes the value of $f$ depend on $x_{a+1}$. Hence
+$f$ has $q+1$ relevant variables. For $q=2$ the theorem gives $R_{2,2}=4$; for $q\ge 3$ the selector
+is the $d=2$ member of the decision-tree construction that gives $R_{d,q}\ge(q^d-1)/(q-1)$.
+
+\subsection{What is proved}
+
+The paper proves Theorem~\ref{thm:main} and nothing else, and verifies it for $q=3$ by enumeration.
+The proof has three structural ingredients, all about the graph whose edges are the pairs of
+coordinates joined by a nonzero degree-two part:
+\begin{itemize}
+\item the graph has maximum degree at most $q$ (Section~\ref{sec:degree});
+\item it has no induced path on four vertices (Section~\ref{sec:p4});
+\item two non-adjacent vertices have at most two common neighbours (Section~\ref{sec:common}).
+\end{itemize}
+A connected graph with no induced path on four vertices has a disconnected complement (Seinsche's
+theorem~\cite{Seinsche}), and the three ingredients then force $n\le q+1$ when the complement has a
+singleton component and $n=4$ otherwise. Section~\ref{sec:verify} records the enumeration for $q=3$:
+the counts of Boolean functions of degree at most $2$ on $\Z_3^n$ for $n\le 6$, the distribution of
+the number of relevant variables, and the interaction graphs of the four-variable extremal functions.
+
+The whole proof of Theorem~\ref{thm:main} is formalised in Lean~4 (Section~\ref{sec:lean}): the three
+structural ingredients, Seinsche's theorem and the assembly that turns them into the bound are all
+machine-checked, and the statement proved is Theorem~\ref{thm:main}. Section~\ref{sec:leanform} gives
+the Lean statements, and the two places where the formal route differs from the prose one.
+
+The proof is short and the route to it is unusual: no influence or spectral estimate is used, only
+counting on lines of the cube. The theorem itself is not new (Sections~\ref{sec:notclaimed}
+and~\ref{sec:new}); what the paper adds is a second proof by a different mechanism, and an
+independent enumeration at $q=3$.
+
+\subsection{What is not claimed}\label{sec:notclaimed}
+
+\textbf{No priority.} The theorem was proved, together with a stronger structure theorem (every
+function with more than four relevant variables has a \emph{selector} coordinate, after which at most
+one further coordinate matters), by Yuran Xiu in October 2026~\cite{Xiu}; Section~\ref{sec:new}
+records the source and what we checked about it. We claim no priority for
+Theorem~\ref{thm:main}, and no novelty for the selector construction or for the decision-tree lower
+bound.
+
+\textbf{Nothing about degree 3.} For $d=3$ the best published bound at $q=3$ is $30$, from the
+general bound of Section~\ref{sec:bounds}, against the lower bound $13$ of the decision-tree
+construction; the gap is untouched here.
+
+\textbf{No classification.} We do not classify the extremal functions. We note only that a function
+with $q+1$ relevant variables has a vertex adjacent to all others in its interaction graph
+(Section~\ref{sec:remarks}), and that for $q=3$ every extremal function found by the enumeration is a
+selector (Section~\ref{sec:results}).
+
+\textbf{What the formalisation covers, and what it does not.} The Lean development of
+Section~\ref{sec:lean} proves Theorem~\ref{thm:main} and nothing else. It does not formalise Xiu's
+structure theorem or the $q=3$ enumeration of Section~\ref{sec:results} --- that is Python, and it is
+a check on the theorem rather than an ingredient of the proof --- and it says nothing about degree
+$3$. The degree hypothesis enters in difference form, every third mixed difference vanishing, rather
+than through the ANOVA expansion of Section~\ref{sec:statement}; Section~\ref{sec:leanform} records
+why this gives the same theorem. Section~\ref{sec:limits} collects what is and is not claimed.
+
+\section{Setup and statements}\label{sec:statement}
+
+Throughout, $f\colon\Z_q^n\to\{0,1\}$ has degree at most $2$ and every one of the $n$ variables is
+relevant. Discarding an irrelevant variable is harmless: $f$ does not depend on it, and restricting
+it to a constant does not raise the degree. The case $n\le 1$ is immediate, so we assume $n\ge 2$
+when a component argument needs it.
+
+\paragraph{Anchored expansion.} Write $E_i$ for the average over $x_i$ in the uniform measure on
+$\Z_q^n$. Every real-valued $g$ has a unique expansion
+\[
+ g=\sum_{S\subseteq[n]}g^{=S},\qquad
+ \text{$g^{=S}$ depends only on $x_S$,}\qquad E_i g^{=S}=0 \text{ for } i\in S,
+\]
+and $\degf g\le d$ if and only if $g^{=S}=0$ for every $|S|>d$. For our $f$ this reads
+\[
+ f=f^{=\emptyset}+\sum_{i}f^{=\{i\}}(x_i)+\sum_{i<j}f^{ij}(x_i,x_j),
+\]
+where $f^{ij}:=f^{=\{i,j\}}$ has zero mean in $x_i$ for every fixed $x_j$, and zero mean in $x_j$
+for every fixed $x_i$. The expansion is the Efron--Stein (ANOVA) decomposition; equivalently, it is
+the anchored expansion obtained from the mixed differences of $f$ at a base point.
+
+\begin{definition}[Interaction graph]\label{def:graph}
+The interaction graph $G$ of $f$ has vertex set $[n]$, and $ij$ with $i<j$ is an edge when
+$f^{ij}\ne 0$. $N(i)$ is the neighbourhood of $i$ in $G$.
+\end{definition}
+
+\begin{lemma}[Restriction]\label{lem:restriction}
+Let $W\subseteq[n]$, let $z\in\Z_q^{[n]\setminus W}$ and let $f_z(x_W)=f(x_W,z)$. Then
+$\degf f_z\le 2$, and $(f_z)^{=\{i,j\}}=f^{ij}$ for all $i,j\in W$. So the interaction graph of
+$f_z$ is $G[W]$, and every vertex of $W$ that has a neighbour in $G[W]$ is relevant for $f_z$.
+\end{lemma}
+
+\begin{proof}
+Substituting $z$ turns each $f^{=S}$ with $S\not\subseteq W$ into a function of at most one
+coordinate of $W$, and leaves $f^{=S}$ for $S\subseteq W$ unchanged. Grouping the terms of arity at
+most one, and re-centring them so that their means move into the constant, gives an expansion of
+$f_z$ into a constant, functions of one coordinate, and the $f^{ij}$ for $i,j\in W$; those already
+have zero marginals. By uniqueness of the expansion these $f^{ij}$ are the pair components of $f_z$.
+Finally, $f^{ij}\ne 0$ makes $f_z$ depend on $x_i$.
+\end{proof}
+
+\begin{lemma}[Sumsets]\label{lem:sumset}
+For finite nonempty $A_1,\dots,A_m\subset\mathbb{R}$,
+$|A_1+\cdots+A_m|\ge 1+\sum_k(|A_k|-1)$. If $A=\{p<p'\}$ and $B=\{r<r'\}$ and $|A+B|=3$, then
+$p'-p=r'-r$.
+\end{lemma}
+
+\begin{proof}
+For two sets with elements $a_1<\cdots<a_s$ and $b_1<\cdots<b_t$, the chain
+$a_1+b_1<a_1+b_2<\cdots<a_1+b_t<a_2+b_t<\cdots<a_s+b_t$ has $s+t-1$ distinct sums; induct on $m$.
+For the second claim the four sums satisfy $p+r<p+r'$ and $p'+r<p'+r'$, so $|A+B|=3$ forces
+$p+r'=p'+r$.
+\end{proof}
+
+\subsection{The statements in Lean}\label{sec:leanform}
+
+The formal development is a Lake package \path{R2Q} on Mathlib. The cube is
+\texttt{Pt q n := Fin n \textrightarrow{} ZMod q}; a Boolean function is a map to $\mathbb{C}$ with
+values in $\{0,1\}$ (\texttt{IsBool}); and degree at most two is taken in difference form,
+\texttt{DegLE2 f} saying that every third mixed difference of $f$ vanishes. A coordinate is relevant
+when changing it alone can change $f$ (\texttt{Relevant}), and \texttt{nrel f} counts them. The
+theorem is
+
+\begin{center}\ttfamily
+theorem main\_bound (hq : 2 ≤ q) (f : Pt q n → ℂ) (hb : IsBool f) (hd : DegLE2 f) :\\
+\ \ \ \ nrel f ≤ max (q + 1) 4
+\end{center}
+
+\noindent at \texttt{R2Q/Main.lean:15}, and it is proved from the three facts about the interaction
+graph that Section~3 establishes: \texttt{grel\_degree\_le} ($|N(i)|\le q$,
+\texttt{R2Q/Graph.lean:52}), \texttt{no\_p4\_grel} (no induced path on four vertices,
+\texttt{R2Q/NoP4.lean:46}) and \texttt{common\_adj\_card\_le} (two non-adjacent vertices have at most
+two common neighbours, \texttt{R2Q/CommonNeighbours.lean:28}), through \texttt{seinsche}
+(\texttt{R2Q/Seinsche.lean:181}) and the assembly \texttt{assembly} (\texttt{R2Q/Assembly.lean:13}).
+
+Two points of translation are worth stating. First, the ANOVA decomposition of Section~\ref{sec:statement}
+is not defined in the development: each use of $f^{ij}$ is replaced by the difference-form statement
+it implies, and \texttt{additive\_of\_no\_mixed} (\texttt{R2Q/DegOneStructure.lean:60}) recovers the
+one-coordinate structure the proof needs. Second, the sumset lemma of Section~\ref{sec:statement} is
+stated over $\mathbb{R}$, while the $h_j$ of the link decomposition are complex-valued, so the formal
+proof uses \texttt{no\_three\_sumset\_three} (\texttt{R2Q/ThreeSumset.lean:14}) instead, and closes
+the two-coordinate case by a real-shift and gap-equality argument (\texttt{two\_coord\_values},
+\texttt{R2Q/LinkTwoCoord.lean:70}). Neither change weakens a statement: the first is used only to reach
+\emph{some} one-coordinate decomposition, which is unique by the expansion of Section~2, and the second
+concludes exactly what the two-coordinate normal form of Lemma~\ref{lem:links} asserts.
+
+\section{How the proof goes}
+
+Write $x^{i\leftarrow a}$ for the tuple $x$ with $x_i$ replaced by $a$.
+
+\subsection{Links}\label{sec:links}
+
+For $i\in[n]$ and $a\ne b$ in $\Z_q$, the \emph{link} $\delta^i_{ab}(x)=f(x^{i\leftarrow a})-
+f(x^{i\leftarrow b})$ takes values in $\{-1,0,1\}$ and does not depend on $x_i$.
+
+\begin{lemma}[Links]\label{lem:links}
+$\delta^i_{ab}(x)=c+\sum_{j\ne i}h_j(x_j)$, where $h_j(t)=f^{ij}(a,t)-f^{ij}(b,t)$ has mean zero,
+and $c=f^{=\{i\}}(a)-f^{=\{i\}}(b)$. Let $J=\{j: h_j\ne 0\}$. Then $J\subseteq N(i)$, $|J|\le 2$, and
+the support $\{x:\delta^i_{ab}(x)\ne 0\}$ is
+\begin{enumerate}
+\item a cylinder $\{x: x_j\in S\}$ with $\emptyset\ne S\subseteq\Z_q$ if $J=\{j\}$, and the whole
+  cube when $S=\Z_q$;
+\item a set $\{x:\sigma(x_j)=\tau(x_k)\}$ with $\sigma,\tau\colon\Z_q\to\{0,1\}$ both nonconstant,
+  if $J=\{j,k\}$;
+\item the empty set or the whole cube if $J=\emptyset$.
+\end{enumerate}
+A nonzero link of type (1) or (2) is nonconstant, and for every edge $ij$ there are $a\ne b$ with
+$j\in J$.
+\end{lemma}
+
+\begin{proof}
+The formula follows from the expansion, since every term not containing $i$ cancels. A mean-zero
+function is nonzero exactly when it is nonconstant, so $H_j:=h_j(\Z_q)$ has at least two elements
+for $j\in J$; and $h_j\ne 0$ makes $f^{ij}\ne 0$, so $J\subseteq N(i)$. Because the $x_j$ for $j\in J$
+vary independently, the value set of $\delta^i_{ab}$ is exactly the sumset $c+\sum_{j\in J}H_j$,
+which lies in $\{-1,0,1\}$; Lemma~\ref{lem:sumset} applied to the pairs $H_j$ one at a time gives
+$1+\sum_{j\in J}(|H_j|-1)\le 3$, hence $|J|\le 2$. If $J=\{j\}$, the link is a nonconstant function
+of $x_j$, and its support is a nonempty cylinder. If $J=\{j,k\}$, Lemma~\ref{lem:sumset} forces
+$H_j=\{p,p+\gamma\}$ and $H_k=\{r,r+\gamma\}$ with $\gamma>0$, and
+$c+p+r+\{0,\gamma,2\gamma\}=\{-1,0,1\}$ forces $\gamma=1$ and $c+p+r=-1$; hence
+$\delta^i_{ab}=-1+\sigma(x_j)+\tau(x_k)$ with $\sigma=[h_j=p+1]$, $\tau=[h_k=r+1]$ nonconstant, and
+$\delta^i_{ab}\ne 0$ exactly when $\sigma(x_j)=\tau(x_k)$. If $J=\emptyset$ the link is the constant
+$c\in\{-1,0,1\}$, and since $f$ is Boolean a constant nonzero link has full support. Finally, if
+$f^{ij}\ne 0$ its rows $f^{ij}(a,\cdot)$, $a\in\Z_q$, are not all equal: if they all equalled $r$,
+zero mean in $x_i$ would give $qr=0$. Two different rows $a,b$ then give $j\in J$ for that pair.
+\end{proof}
+
+\subsection{The graph has degree at most $q$}\label{sec:degree}
+
+\begin{lemma}[Degree]\label{lem:degree}
+Every vertex of $G$ has degree at most $q$.
+\end{lemma}
+
+\begin{proof}
+Fix $i$. For $j\in N(i)$ let $\pi_j$ be the partition of $\Z_q$ into classes of equal rows of
+$f^{ij}$; by the last part of Lemma~\ref{lem:links} it has at least two classes, so it separates at
+least $q-1$ of the $q(q-1)/2$ unordered pairs $\{a,b\}$. (A partition with $r\ge 2$ parts separates
+$(q^2-\sum n_s^2)/2\ge q-1$ pairs, which is the double count used here and no more.) Since
+$j\in J(i;a,b)$ exactly when $\pi_j$ separates $a$ and $b$, Lemma~\ref{lem:links} says each pair is
+separated by at most two of the $\pi_j$. Counting pairs, $|N(i)|(q-1)\le q(q-1)$, that is
+$|N(i)|\le q$.
+\end{proof}
+
+The bound is attained: in the selector the coordinate $x_0$ has $q$ neighbours.
+
+\subsection{Activity regions}
+
+\begin{definition}[Activity region]\label{def:activity}
+The activity region of $i$ is
+\[
+ \Act_i=\{x: a\mapsto f(x^{i\leftarrow a}) \text{ is nonconstant}\}
+        =\bigcup_{a\ne b}\supp\delta^i_{ab}.
+\]
+\end{definition}
+
+By Lemma~\ref{lem:links}, $\Act_i$ is a union of cylinders over subsets of $N(i)$ of size at most
+$2$; in particular, membership in $\Act_i$ depends only on $x_{N(i)}$. Since $i$ is relevant,
+$\Act_i\ne\emptyset$.
+
+\begin{lemma}[Disjoint activity]\label{lem:disjoint}
+If $u\ne v$ are not adjacent then $\Act_u\cap\Act_v=\emptyset$, and $N(u)\cap N(v)\ne\emptyset$.
+\end{lemma}
+
+\begin{proof}
+Suppose $x\in\Act_u\cap\Act_v$ and set $S(s,t)=f(x^{u\leftarrow s,v\leftarrow t})$. Since
+$f^{uv}=0$, every term of the expansion depends on at most one of $x_u,x_v$, so
+$S(s,t)=\alpha(s)+\beta(t)$. Membership in $\Act_u$ depends on neither $x_u$ nor $x_v$, as neither
+lies in $N(u)$; so every point of the grid lies in $\Act_u$, and for each $t$ the map
+$s\mapsto S(s,t)$ is nonconstant, which makes $\alpha$ nonconstant. The same argument makes $\beta$
+nonconstant. By Lemma~\ref{lem:sumset}, $S$ then takes at least three values, and $f$ is Boolean.
+Second, if $N(u)\cap N(v)=\emptyset$ then, as $u\notin N(v)$ and $v\notin N(u)$, the coordinates in
+$N(u)$ and in $N(v)$ can be chosen independently: take $x_{N(u)}$ from a point of $\Act_u$ and
+$x_{N(v)}$ from a point of $\Act_v$. This produces a point of $\Act_u\cap\Act_v$, which is
+impossible.
+\end{proof}
+
+\begin{corollary}[Connectivity]\label{cor:connected}
+$G$ is connected.
+\end{corollary}
+
+\begin{proof}
+By Lemma~\ref{lem:disjoint} any two non-adjacent vertices have a common neighbour, so $G$ has
+diameter at most $2$. Equivalently, if $[n]=U\sqcup U'$ with no edge between $U$ and $U'$, grouping
+the terms gives $f=F(x_U)+F'(x_{U'})$ with both summands nonconstant, and $f$ would take at least
+three values by Lemma~\ref{lem:sumset}.
+\end{proof}
+
+\subsection{No induced path on four vertices}\label{sec:p4}
+
+\begin{lemma}[No induced $P_4$]\label{lem:p4}
+$G$ has no induced path $u-i-j-v$ on four vertices.
+\end{lemma}
+
+\begin{proof}
+Restrict the coordinates outside $W=\{u,i,j,v\}$ to constants. By Lemma~\ref{lem:restriction} the
+result is a Boolean function of degree at most $2$ whose interaction graph is the path, with all four
+variables relevant --- each of them meets an edge of $G[W]$, so relevance is not being assumed. In
+it, $u$ and $v$ are not adjacent and (as the path is induced) have no common neighbour, contradicting
+Lemma~\ref{lem:disjoint}.
+\end{proof}
+
+Restriction is essential here: in $G$ itself, $u$ and $v$ may well have common neighbours outside
+$W$.
+
+\subsection{Two non-adjacent vertices have at most two common neighbours}\label{sec:common}
+
+\begin{lemma}[Common neighbours]\label{lem:common}
+If $a_1\ne a_2$ are not adjacent, then $|N(a_1)\cap N(a_2)|\le 2$.
+\end{lemma}
+
+\begin{proof}
+Let $C=N(a_1)\cap N(a_2)$ and suppose $|C|\ge 2$.
+
+\emph{Step 1.} Fix distinct $u,v\in C$, fix constants $z$ for the coordinates outside
+$\{a_1,a_2,u,v\}$, and let $g=f_z$. By Lemma~\ref{lem:restriction} the vertices $a_1,a_2$ are both
+adjacent to $u$ and to $v$ in $g$ and not to each other, so every link of $a_1$ and of $a_2$ in $g$
+is a function of $(x_u,x_v)$. Let $R_k\subseteq\Z_q^2$ be the activity region of $a_k$ in $g$,
+viewed in the $(x_u,x_v)$-grid; it is the section of $\Act_{a_k}$ at $z$, and $R_1\cap R_2=\emptyset$
+by Lemma~\ref{lem:disjoint}.
+
+Call $\{(s,t_0): s\in\Z_q\}$ a $u$-line and $\{(s_0,t): t\in\Z_q\}$ a $v$-line. By
+Lemma~\ref{lem:links} the support of a nonconstant link of $a_k$ in $g$ is one of: a union
+$\{s\in S\}$ of $v$-lines with $\emptyset\ne S\subseteq\Z_q$ (the link depends on $x_u$ only), which
+\emph{meets every} $u$-line and \emph{contains} the $v$-lines with $s\in S$; a union of $u$-lines
+(the link depends on $x_v$ only); or $\{\sigma(s)=\tau(t)\}$ with $\sigma,\tau$ Boolean-valued (the link
+depends on both), which meets every $u$-line and every $v$-line because $\sigma$ and $\tau$ are
+Boolean-valued and so both take the same two values. Since $a_k\sim u$ and $a_k\sim v$ in
+$g$, Lemma~\ref{lem:links} supplies links of both kinds, so $R_1$ and $R_2$ each meet every $u$-line
+and every $v$-line. As $R_2$ is disjoint from $R_1$ and meets every line, $R_1$ contains no full
+$u$-line and no full $v$-line.
+
+\emph{Step 2.} Let $p\in\Act_{a_1}$. Then $p\in\supp\delta^{a_1}_{ab}$ for some $a\ne b$: by
+Lemma~\ref{lem:links} this support is a cylinder over a set $J\subseteq N(a_1)$ with $|J|\le 2$, or
+the whole cube, and in the second case Step~1 already fails because a full $u$-line would lie in
+$R_1$. So suppose that $u\in C\setminus J$, and pick $v\in C\setminus\{u\}$. Changing $x_u$ keeps
+$p$ inside this cylinder, so the whole $u$-line through $p$ in the $(x_u,x_v)$-section at $p$ lies in
+$\Act_{a_1}$ --- that section is exactly $R_1$ for the constants $z$ taken from $p$ --- contradicting
+Step~1. Hence $C\subseteq J$ and $|C|\le 2$.
+\end{proof}
+
+The two families of lines are introduced before they are used, and the distinction between
+\emph{containing} a full line and \emph{meeting} every line is what the argument turns on: a link
+supported on $\{s\in S\}$ contains the $v$-lines with $s\in S$ and meets every $u$-line, and only the
+second property is used.
+
+\subsection{The components of the complement}\label{sec:components}
+
+\begin{proof}[Proof of Theorem~\ref{thm:main}]
+By Corollary~\ref{cor:connected} and Lemma~\ref{lem:p4}, $G$ is a connected graph on $n\ge 2$
+vertices with no induced $P_4$; by Seinsche's theorem~\cite{Seinsche} the complement $\bar G$ is
+disconnected. Let $C_1,\dots,C_r$, $r\ge 2$, be the vertex sets of the components of $\bar G$; every
+vertex of $C_k$ is adjacent in $G$ to every vertex outside $C_k$.
+
+\emph{Case 1: some $|C_k|=1$.} Its vertex is adjacent to all others, so $n-1\le q$ by
+Lemma~\ref{lem:degree}.
+
+\emph{Case 2: all $|C_k|\ge 2$.} Fix $k$. Since $\bar G[C_k]$ is connected with at least two
+vertices, $C_k$ contains two vertices $a_1,a_2$ that are not adjacent in $G$. Every vertex outside
+$C_k$ is a common neighbour of $a_1$ and $a_2$, so $\sum_{l\ne k}|C_l|\le 2$ by
+Lemma~\ref{lem:common}. As each $|C_l|\ge 2$, there is exactly one $l\ne k$ and $|C_l|=2$; applying
+the same argument to $C_l$ gives $|C_k|=2$. Hence $n=|C_1|+|C_2|=4$.
+
+So $n\le\max(q+1,4)$, and with the selector the bound is attained for $q\ge 3$.
+\end{proof}
+
+\subsection{Two remarks}\label{sec:remarks}
+
+\paragraph{Universal vertices.} The proof shows more: a Boolean function of degree at most $2$ with at
+least $5$ relevant variables has a vertex adjacent to all others in its interaction graph, namely the
+singleton component of Case~1 when $n\ge 5$. That is the shape of the stronger structure theorem of
+Section~\ref{sec:new}, which we do not reprove.
+
+\paragraph{Both cases occur.} Case~2 is not special to $q\in\{2,3\}$. For every $q\ge 2$ compose the
+binary four-cycle example below with arbitrary surjections $\varphi_i\colon\Z_q\to\{0,1\}$; degree
+and Booleanity are preserved, all four variables stay relevant, and the interaction graph stays the
+four-cycle. For $q=2$ the example is $F(s,t,y,z)=(s+t-1)y+(s-t)z+1-s$, which equals $1-y$, $1-z$,
+$z$, $y$ on the four values of $(s,t)$; its four mixed differences on $\{s,t\}\times\{y,z\}$ are
+nonzero and there are no others. We have not traced the first appearance of this example and
+attribute it to no one.
+
+\subsection{Four points of care in the written argument}\label{sec:repairs}
+
+We record them because they are the difference between ``the paper's proof'' and ``a proof''; each is
+repaired in the text above.
+\begin{enumerate}
+\item \emph{The link lemma is applied with its iteration.} The short form of the argument would write
+  ``the values of $\delta$ form a sumset inside $\{-1,0,1\}$, so $|J|\le 2$'' and, for
+  $J=\{j,k\}$, jumped to ``Lemma~\ref{lem:sumset} forces $H_j=\{p,p+\gamma\}$,
+  $H_k=\{r,r+\gamma\}$''. The intermediate step is that $|H_j+H_k|=3=|H_j|+|H_k|-1$ forces both sets
+  to be arithmetic progressions with the same difference $\gamma$ --- otherwise the four sums are
+  distinct --- and then $\gamma=1$ because $c+p+r+\{0,\gamma,2\gamma\}=\{-1,0,1\}$. Both steps are
+  now in the proof of Lemma~\ref{lem:links}.
+\item \emph{Two published bounds must be compared by taking the smaller one.} The first bound by itself
+  would give the best published bound at $d=2$ as $q^3/(2(q-1))$. The second bound quoted in the same
+  paragraph is smaller for $q\ge 9$, and asymptotically $2q$; Section~\ref{sec:bounds} takes the
+  minimum.
+\item \emph{A restricted bound was mis-read as a contradiction.} A question in an early review read a
+  published table of ``essential positions'' of perfect 2-colourings as giving functions with $q^2+1$
+  relevant variables, which would have contradicted the theorem. The entry is $q/2+1$, not $q^2+1$:
+  the constructions have $2$, $3$, $3$, $4$, and between $3$ and $q/2+1$ essential positions
+  (Section~\ref{sec:class}). There is no contradiction, and the corrected statement is also what the
+  restricted literature proves.
+\item \emph{The line-family step needs its hypotheses.} Step~1 of Section~\ref{sec:common} says that
+  $R_2$ meets every line of the grid, and the short form of the argument rests that on ``$\sigma,\tau$
+  nonconstant''. Nonconstant is not enough: a $u$-line meets the support $\{\sigma(s)=\tau(t)\}$ only
+  when $\sigma(s)$ is a value of $\tau$, so meeting \emph{every} $u$-line needs $\sigma$ to take all
+  $q$ values --- which a nonconstant $\sigma$ into $\Z_q$ need not do. What the link lemma actually
+  gives is that $\sigma,\tau$ are Boolean-valued, so each takes exactly two values and both take the
+  same two; every line is then met. The prose of Section~\ref{sec:common} now says
+  Boolean-valued. The formal proof needed one more hypothesis of the same kind: the section must keep
+  $a_1,a_2$ free along with $u,v$, since fixing them as well empties both line families.
+\end{enumerate}
+
+\section{Verification}\label{sec:verify}
+
+Verification has two halves. The proof of Theorem~\ref{thm:main} is checked by the Lean kernel, and
+the enumeration of Section~\ref{sec:results} is a Python computation; neither is a substitute for the
+other, and Section~\ref{sec:limits} says what each does not cover.
+
+\subsection{The Lean development}\label{sec:lean}
+
+The development is a Lake package \path{R2Q} on Mathlib at pin \texttt{0df444a360}, with Lean 4.33.1.
+It proves Theorem~\ref{thm:main} as \texttt{main\_bound}, from the three graph facts of Section~3,
+Seinsche's theorem and an assembly lemma.
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{7.0cm}p{8.9cm}@{}}
+\toprule
+check & result \\
+\midrule
+\texttt{lake build} & 8\,730 jobs, exit 0 \\
+modules under \path{R2Q/} & 23 files, 2\,405 lines \\
+\texttt{\#print axioms R2Q.main\_bound} & \texttt{[propext, Classical.choice, Quot.sound]} \\
+\texttt{sorry}, \texttt{admit}, \texttt{native\_decide} under \path{R2Q/} & none \\
+Mathlib pin & \texttt{0df444a360} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The build and the axiom print were both re-run on the final tree, the axiom print in a separate file
+that imports the package and prints the axioms of \texttt{main\_bound}, so it is not read off the
+build's output. The tree in the deposit is byte-identical to the built tree: \path{lean/SHA256SUMS}
+checks all 24 files against it on the build machine. The assembly file was developed on a second
+machine with the same Mathlib pin, on which the tree built at 8\,725 jobs before the last three
+modules were added; the final tree was built on one machine only. What was not run at the pin: no tamper or mutation suite, and no blind
+re-statement of Section~3 by a model that wrote neither the proof nor this paper.
+
+\subsection{The enumeration}
+
+The package \path{code/}, deposited with the paper, reproduces
+every number of Section~\ref{sec:results} with one command, \texttt{python3 check\_all.py};
+\path{code/SHA256SUMS} lists the 17 files and hashes to
+\begin{center}\ttfamily
+930e5f86d3251abbce195dd460a71ea9de319c9a3f4dd99123228d6a9d98c0b2
+\end{center}
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{7.0cm}p{8.9cm}@{}}
+\toprule
+check & result \\
+\midrule
+\texttt{python3 check\_all.py} (whole package) & exit 0, prints the tables of Section~\ref{sec:results} \\
+$|B_n|$ for $n\le 6$, Method A (slices) & 8, 512, 15\,914, 67\,742, 184\,652, 402\,428 \\
+$a_k$ on $\Z_3^4$ & 2, 6, 498, 14\,400, 7\,128 \\
+$|B_3|$ by meet-in-the-middle & agrees with Method A \\
+Method B (interpolation), $n\le 5$ & same distribution as Method A \\
+CP-SAT, all relevant, $n=5$ and $n=6$ & INFEASIBLE in both \\
+interaction graphs on $\Z_3^4$ & 5\,184 stars, 1\,944 four-cycles \\
+$q=4$ star examples & four $K_{1,4}$ stars \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Availability}\label{sec:avail}
+
+The package is \path{code/} of the paper's deposit, 17 files, with \path{code/SHA256SUMS} pinning each
+of them; the manifest hash of the file list is
+\begin{center}\ttfamily
+930e5f86d3251abbce195dd460a71ea9de319c9a3f4dd99123228d6a9d98c0b2
+\end{center}
+Every table of
+Section~\ref{sec:results} is produced by \path{code/check_all.py}, which calls the individual scripts
+of Section~\ref{sec:env} in turn and prints their output. The scripts are Python 3, with NumPy and
+Google OR-Tools as the only dependencies (versions in Section~\ref{sec:env}); no script needs network
+access.
+
+The Lean development is \path{lean/} of the deposit: the 23 modules of \path{R2Q/}, the root
+\path{R2Q.lean} and the \path{lakefile.toml}, pinned by \path{lean/SHA256SUMS}. It builds with
+\texttt{lake build} against Mathlib at \texttt{0df444a360}; that dependency is a path dependency in
+\path{lakefile.toml}, which a reader has to repoint at their own checkout of the pin. Both packages are
+public at \url{https://github.com/jpbald93/boolean-degree-2-qary-cube}, where the tree is tagged
+\texttt{v1.0.0} and the PDF is attached to that release; \path{check.sh} in the repository runs the
+build and the axiom print.
+
+\subsection{Conventions}
+
+$B_n$ is the set of Boolean functions of degree \textbf{at most} $2$ on $\Z_3^n$ (not exactly $2$:
+$B_1$ has $8$ elements), and $a_k$ is the number of elements of $B_k$ with all $k$ variables
+relevant, so that $|B_n|=\sum_k\binom{n}{k}a_k$. All counts are of functions on labelled coordinates,
+and a function and its complement are counted separately.
+
+\subsection{Method A: slices}
+
+A function $f$ on $\Z_3^n$ is in $B_n$ if and only if $f|_{x_n=0}\in B_{n-1}$ and each difference
+$f|_{x_n=a}-f|_{x_n=0}$, $a=1,2$, is $\{-1,0,1\}$-valued of degree at most $1$. By the $d=1$ case of
+Lemma~\ref{lem:sumset} such a difference depends on at most two coordinates, and the
+$\{-1,0,1\}$-valued functions of degree at most $1$ on $\Z_3^m$ are counted exactly by
+\[
+ 3+24m+36\binom{m}{2}:
+\]
+$3$ constants, $24$ nonconstant one-coordinate functions per coordinate, and $6\cdot 6$ choices of
+$(\sigma,\tau)$ per pair, the form $-1+\sigma(x_j)+\tau(x_k)$ being unique. This gives
+$27,87,183,315,483$ for $m=1,\dots,5$, and the first three agree with a brute-force enumeration. The
+slice criterion is an equivalence, not only a generation rule: given $f|_0$ and two admissible
+differences one recovers $f$, and admissibility is checked on the differences alone.
+
+\subsection{Method B: interpolation}
+
+The points of weight at most $2$ form an information set for functions of degree at most $2$, of
+size $1+2n+4\binom{n}{2}$: $f$ has degree at most $2$ if and only if
+\[
+ \sum_{T\subseteq\supp x}(-1)^{|\supp x|-|T|}f(x_T)=0
+ \qquad\text{for every } x \text{ with } |\supp x|\ge 3,
+\]
+where $x_T$ keeps the coordinates of $x$ in $T$ and sets the rest to $0$. This is anchored (M\"obius)
+inclusion--exclusion on the cube, so it holds for any $q$; for $q=3$ we enumerate the free values and
+prune on the forced ones. Method B uses no lemma of Sections~2 and~3,
+and is therefore an independent check of Method A and of the solver; Method A uses
+Lemma~\ref{lem:sumset}, and is not.
+
+\subsection{Two solver runs}
+
+As a third check the meet-in-the-middle count of the linear system gives $|B_3|$ again, and the CP-SAT
+solver proves infeasibility of ``degree at most $2$ with all $n$ variables relevant'' for $n=5$ and
+$n=6$. Both runs are logically redundant given Theorem~\ref{thm:main} and given $|B_6|$, and are
+recorded as sanity checks of the enumeration, not as evidence for the theorem.
+
+\subsection{Results}\label{sec:results}
+
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+$n$ & 1 & 2 & 3 & 4 & 5 & 6 \\
+\midrule
+$|B_n|$ & 8 & 512 & 15\,914 & 67\,742 & 184\,652 & 402\,428 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+$k$ & 0 & 1 & 2 & 3 & 4 & 5 & 6 \\
+\midrule
+$a_k$ & 2 & 6 & 498 & 14\,400 & 7\,128 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Method A gives all six values of $|B_n|$ and the distribution $2,24,2\,988,57\,600,7\,128$ of the
+number of relevant variables on $\Z_3^4$; Method B independently gives $n\le 5$ with the same
+distribution; the solvers reject $n=5$ and $n=6$ with all variables relevant. Since every function
+with six relevant variables would need $n\ge 6$, and $B_6$ has none, the enumeration confirms
+Theorem~\ref{thm:main} for $q=3$ in the range $n\le 6$. It does not confirm it for larger $n$: that
+is what the proof is for, and the general bound at $q=3$ is $6$ (Section~\ref{sec:bounds}).
+
+Of the $7\,128$ functions with four relevant variables on $\Z_3^4$, $5\,184$ have interaction graph
+the star $K_{1,3}$ and $1\,944$ have the four-cycle. The star count is $4\cdot 6\cdot 6^3$, which is
+exactly the number of selectors: $4$ choices of the selector coordinate, $6$ bijections from its
+three symbols to the three leaves, and $2^3-2=6$ nonconstant Boolean functions of the selector symbol
+per leaf. So for $q=3$ every extremal function found is a selector, and the enumeration produces no
+second shape.
+
+\subsection{Environment and reproducibility}\label{sec:env}
+
+Everything in this section was re-run for this revision on one machine: Linux, 32 cores, Python
+3.12.3, NumPy 2.5.5, OR-Tools 9.15.6755. The package \path{code/} holds one command per claim;
+\texttt{python3 check\_all.py} runs all of them and prints the table above, and \path{runs.log}
+records every line with its runtime.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & command & time \\
+\midrule
+link-function counts, $|B_3|$, $|B_4|$ & \texttt{python3 build.py} & 0.6\,s \\
+$|B_3|$ by meet-in-the-middle & \texttt{python3 check\_b3.py} & 0.2\,s \\
+Method A, $n\le 4$, and $|B_5|$ & \texttt{python3 search.py} & 7\,s \\
+Method A, $|B_6|$ and the $a_k$ & \texttt{python3 search6.py} & 37\,s \\
+Method B, $n=4$ & \texttt{python3 interp2.py 3 4} & 13\,s \\
+Method B, $n=5$ & \texttt{python3 interp2.py 3 5} & 392\,s \\
+interaction graphs, $n=4$ & \texttt{python3 graphs.py} & 2.5\,s \\
+CP-SAT, $n=5$ & \texttt{python3 feas.py 3 2 5 600} & 17\,s, INFEASIBLE \\
+CP-SAT, $n=6$ & \texttt{python3 feas.py 3 2 6 900} & 632\,s, INFEASIBLE \\
+$q=4$ star examples & \texttt{python3 sample\_graphs.py 4 5 4 300} & 0.1\,s, four $K_{1,4}$ stars \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The solver writes the model it solved (\path{model_q3_d2_n6.txt}) next to the witness it saves, so
+the two runs can be re-checked without the script. What was \textbf{not} re-run: the $q=3$
+distributions at $n=6$ by Method B --- the method stops at $n=5$, which is why the abstract and
+Section~\ref{sec:results} promise two independent methods only up to $n=5$ --- and the $q=4$ samples
+beyond the four seeds listed. The timings depend on the machine and are given only so that a reader can tell which step is
+the expensive one.
+
+\section{Prior art}\label{sec:prior}
+
+\subsection{The bounds that were known}\label{sec:bounds}
+
+For $q=2$ the bound $R_{d,2}\le d\,2^{d-1}$ is Nisan--Szegedy~\cite{NisanSzegedy}, so $R_{2,2}\le 4$;
+the constant-order improvements are $6.614\cdot 2^d$ (Chiarelli--Hatami--Saks~\cite{CHS}) and
+$4.394\cdot 2^d$ (Wellens~\cite{Wellens}). For $q\ge 3$ two upper bounds are known, and the better one
+changes with $q$:
+\begin{align*}
+ V_1(q)&=\frac{q^3}{2(q-1)} && \text{Valyuzhenich~\cite{Valyuzhenich2026d}, at } d=2,\\
+ V_2(q)&=\frac{2q^3(q^2+4q+1)}{(q-1)^4} && \text{Valyuzhenich~\cite{Valyuzhenich2026p}, at } d=2
+   \ (\approx 2q).
+\end{align*}
+$V_2$ is smaller than $V_1$ exactly when $4(q^2+4q+1)<(q-1)^3$, that is for $q\ge 9$. The published
+upper bound at $d=2$ is therefore $\min(V_1(q),V_2(q))$. The exact value $R_{2,q}=q+1$ is Xiu's
+(Section~\ref{sec:new}); the table sets it against the two bounds:
+
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+$q$ & 3 & 4 & 5 & 8 & 9 & 12 \\
+\midrule
+$\min(V_1,V_2)$ & 6.75 & 10.67 & 15.62 & 36.57 & 42.00 & 45.56 \\
+published bound (integer) & 6 & 10 & 15 & 36 & 42 & 45 \\
+exact value $q+1$ (Xiu 2026) & 4 & 5 & 6 & 9 & 10 & 13 \\
+ratio & 1.7 & 2.1 & 2.6 & 4.1 & 4.2 & 3.5 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The ratio is about $q/2$ for $q\le 8$ and about $2$ for large $q$, because $V_2$ is asymptotically
+$2q$ and not $q^2/2$. The integer bounds are the floors: the statement is ``at most'', and the
+relevant count is an integer.
+
+The lower bound $R_{d,q}\ge(q^d-1)/(q-1)$ is the $q$-ary decision-tree construction, and at $d=2$ it
+is exactly the selector of Section~\ref{sec:theorem}. So the theorem's content is the matching
+\textbf{upper} bound; the lower bound and the extremal example are both known, and
+Section~\ref{sec:theorem} says so.
+
+\subsection{The class with spectrum $\{0,2\}$ and equitable partitions}\label{sec:class}
+
+A Boolean function whose Fourier spectrum is contained in $\{0,2\}$ --- no degree-1 part, no higher
+part --- is, after subtracting its mean, a function supported on a single eigenspace of the Hamming
+graph, and its level sets are an equitable 2-partition with eigenvalue $n(q-1)-2q$: a perfect
+2-colouring, or a completely regular code of covering radius~1 (see~\cite{Bespalov2021}). Mogilnykh
+and Valyuzhenich~\cite{MogVal} show that such functions have at most $\max(4,q/2+1)$ relevant
+variables; that statement is the one in the introduction of Valyuzhenich's 2026 paper, which is where
+we verified it. It is smaller than $q+1$ for $q\ge 4$ and equal to it at $q=3$, and it is a genuine
+restriction --- the selector has a degree-1 part --- so the class gives no counterexample to the
+bound.
+
+The classification behind that bound is due to Mogilnykh--Valyuzhenich (reduction to $H(3,q)$ plus two
+constructions) and completed by Mogilnykh--Taranenko--Vorob'ev~\cite{MTV} for $H(3,q)$. Their table of
+constructions lists the number of essential positions --- our relevant variables --- of each
+construction: $2$, $3$, $3$, $4$, and between $3$ and $q/2+1$ for the permutation-switching
+construction. All of these are at most $q+1$, so there is no conflict with Theorem~\ref{thm:main}, and
+the entry $q/2+1$ is the one a reader of the PDF can mistake for $q^2+1$ (the \texttt{/} is easy to
+lose in an extract), and Section~\ref{sec:repairs} records the mis-reading.
+
+\subsection{The exact value, and the prior proof}\label{sec:new}
+
+In October 2026 the bound $R_{2,q}=\max(4,q+1)$ for every $q\ge 2$ was published, with a stronger
+structure theorem and a Lean~4 formalisation, by Yuran Xiu: \emph{The Exact Junta Bound for Degree-Two
+Boolean Functions on $q$-ary Hamming Cubes}, Hexagon preprint \texttt{hexagon:2610.00301}, first
+version 17 October 2026, second 19 October 2026~\cite{Xiu}. The structure theorem is the selector
+alternative: a function with more than four relevant variables has a coordinate $i$ such that, for
+each symbol $a$, the section $f|_{x_i=a}$ depends on at most one further coordinate. That implies
+Theorem~\ref{thm:main} in two lines and is strictly stronger than Section~\ref{sec:remarks}.
+
+The overlap is therefore total as regards the result, and the difference is the proof:
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{3.2cm}p{5.4cm}p{5.4cm}@{}}
+\toprule
+& Xiu 2026 & this paper \\
+\midrule
+method & saturation of the influence bound on a binary four-cube, then rigidity over all symbols &
+interaction graph: max degree, no induced $P_4$, $\le 2$ common neighbours, Seinsche \\
+structure result & selector alternative (stronger) & universal vertex when $n\ge 5$ \\
+$q=3$ data & none & complete enumeration, $n\le 6$ \\
+formalisation & Lean~4, reported & none \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+We present no part of the result as new. What the paper gives is a second, shorter proof by a
+different mechanism, with an independent enumeration for $q=3$; a reader who wants the theorem should
+cite Xiu.
+
+\subsection{Search record and coverage}
+
+Searched on 2026-12-01: the arXiv API by title and abstract for ``junta bound'', ``degree-two'',
+``relevant variables'' and ``Hamming graph''; the arXiv listings of Valyuzhenich, Mogilnykh,
+Taranenko, Vorob'ev and Krotov; and a general web search for the same phrases, which surfaced the
+Hexagon preprint of Section~\ref{sec:new}. Read in the relevant part: Xiu (both versions), the two
+Valyuzhenich preprints~\cite{Valyuzhenich2026d,Valyuzhenich2026p}, Mogilnykh--Valyuzhenich
+\cite{MogVal} and Mogilnykh--Taranenko--Vorob'ev \cite{MTV}, introduction and Table~3. Not read: the
+journal versions, and anything on $d\ge 3$ beyond the quoted bounds.
+
+\paragraph{Coverage limits.} A deadline search cannot see work in preparation, theses, seminar notes,
+or anything published after 2026-12-01, and it cannot certify absence. The Hexagon preprint was found
+by a web search rather than through arXiv --- exactly the kind of source a search can miss.
+
+We claim no priority over the mathematics: the theorem is Xiu's (Section~\ref{sec:new}), and this
+paper is an independent proof of it, not the first.
+
+\section{Limits}\label{sec:limits}
+
+\paragraph{Degree 3 and beyond.} Nothing here bears on $d\ge 3$. At $q=3$ the best published bound is
+$30$ against the decision-tree lower bound $13$ (Section~\ref{sec:bounds}), and that gap is not
+narrowed by the argument of Section~\ref{sec:components}, which uses the rank-two structure at two
+points: the two-value links of Lemma~\ref{lem:links} and the sumset count of Lemma~\ref{lem:sumset}.
+
+\paragraph{Classification.} The extremal functions are not classified. Section~\ref{sec:remarks}
+records only that an extremal function with $q+1$ relevant variables has a universal vertex in its
+interaction graph, and Section~\ref{sec:results} that every extremal function on $\Z_3^3$ and
+$\Z_3^4$ found by the enumeration is a selector. Whether there are extremal functions that are not
+selectors for some $q$ is open in this paper.
+
+\paragraph{The enumeration.} It covers $q=3$ and $n\le 6$ only, and the two-method confirmation only
+$n\le 5$; the solver runs at $n=5,6$ are redundant with the theorem. It is not evidence for larger
+$n$ or for other $q$, and no claim beyond $q=3$, $n\le 6$ is made from it.
+
+\paragraph{What the formalisation leaves out.} The Lean development proves
+Theorem~\ref{thm:main} as a single inequality $n\le\max(q+1,4)$: it does not separate $q\ge 3$ from
+$q=2$, it does not formalise Xiu's structure theorem, and it does not formalise the enumeration.
+Beyond the kernel check there is no automated audit of the correspondence between the prose of
+Section~3 and the Lean statements --- the anchors of Section~\ref{sec:leanform} and the statement of
+\texttt{main\_bound} were checked by hand --- and no blind re-statement of the proof has been done at
+the time of writing.
+
+\paragraph{Priority and coverage.} The theorem is not new: it is Xiu's, with a stronger structure
+theorem and a Lean~4 formalisation (Section~\ref{sec:new}), and the search of
+Section~\ref{sec:prior} cannot see unpublished or very recent work. The paper's contribution is the
+second proof and the $q=3$ enumeration, and no more.
+
+\section*{Acknowledgements and use of AI}
+A large-language-model AI assistant was used to write the Lean proofs and the Python checking
+scripts, to run the prior-art searches, the numerical checks and the verification battery, and to
+draft this paper. The author directed the work, reviewed the paper and checked each numbered
+statement against its informal counterpart by hand. Every proof is checked by the Lean kernel, and
+the author takes responsibility for all content.
+
+\begin{thebibliography}{99}\sloppy
+\bibitem{Bespalov2021} E.~A.~Bespalov, D.~S.~Krotov, A.~A.~Matiushev, A.~A.~Taranenko and
+K.~V.~Vorob'ev, Perfect 2-colorings of Hamming graphs, \emph{Journal of Combinatorial Designs} 29
+(2021) 367--396.
+\bibitem{CHS} J.~Chiarelli, P.~Hatami and M.~Saks, An asymptotically tight bound on the number of
+relevant variables in a bounded degree Boolean function, \emph{Combinatorica} 40 (2020) 237--244.
+\bibitem{MogVal} I.~Mogilnykh and A.~Valyuzhenich, Equitable 2-partitions of the Hamming graphs with
+the second eigenvalue, \emph{Discrete Mathematics} 343 (2020) 112039; arXiv:1903.12333.
+\bibitem{MTV} I.~Mogilnykh, A.~Taranenko and K.~Vorob'ev, Completely regular codes with covering
+radius 1 and the second eigenvalue in 3-dimensional Hamming graphs, arXiv:2403.02702.
+\bibitem{NisanSzegedy} N.~Nisan and M.~Szegedy, On the degree of Boolean functions as real
+polynomials, \emph{Computational Complexity} 4 (1994) 301--313.
+\bibitem{Seinsche} D.~Seinsche, On a property of the class of $n$-colorable graphs, \emph{Journal of
+Combinatorial Theory, Series B} 16 (1974) 191--193.
+\bibitem{Valyuzhenich2026d} A.~Valyuzhenich, An upper bound on the number of relevant variables for
+Boolean functions on the Hamming graph, \emph{Discrete Mathematics} 349 (2026) 114745;
+arXiv:2404.10418.
+\bibitem{Valyuzhenich2026p} A.~Valyuzhenich, An upper bound on the number of relevant variables in a
+bounded degree Boolean function on the Hamming graph, arXiv:2609.12540.
+\bibitem{Wellens} J.~Wellens, Relationships between the number of inputs and other complexity
+measures of Boolean functions, \emph{Discrete Analysis} 2022:20.
+\bibitem{Xiu} Y.~Xiu, The Exact Junta Bound for Degree-Two Boolean Functions on $q$-ary Hamming
+Cubes, Hexagon preprint, 2026, \url{https://hexagonmath.org/2610.00301}.
+\end{thebibliography}
+
+\end{document}
